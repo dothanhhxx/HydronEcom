@@ -4,6 +4,7 @@ import { OrderService, toPublicOrder } from "./order.service.js";
 import type { OrderInput, OrderStatus } from "../../shared/types/order.types.js";
 import { isPhone, normalizePhone } from "../../shared/checkout.js";
 import { normalizeCustom } from "../../shared/catalog.js";
+import { currentCustomer } from "../customers/customers.routes.js";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -12,7 +13,8 @@ function sanitizeOrderInput(b: Record<string, any>): OrderInput {
   return {
     code: str(b.code, 12).toUpperCase() || undefined,
     lines: lines.map((l: any) => {
-      const custom = l?.custom && typeof l.custom === "object" ? normalizeCustom({ text: str(l.custom.text, 40), font: str(l.custom.font, 12) as any, ink: str(l.custom.ink, 9), sticker: str(l.custom.sticker, 20) || undefined }) : undefined;
+      // normalizeCustom tự cắt độ dài, kiểm font/màu/sticker và làm sạch từng lớp (tên, số áo, sticker, ảnh).
+      const custom = l?.custom && typeof l.custom === "object" ? normalizeCustom(l.custom) : undefined;
       return {
         slug: str(l?.slug, 80),
         size: str(l?.size, 4),
@@ -42,8 +44,13 @@ function sanitizeOrderInput(b: Record<string, any>): OrderInput {
 }
 
 export const ordersRoutes: FastifyPluginAsync = async (fastify) => {
-  // Public: Đặt hàng mới
-  fastify.post("/api/orders", async (request, reply) => {
+  // Khách đã đăng nhập: đặt hàng mới. Đơn gắn với tài khoản để lưu thiết kế và theo dõi trạng thái.
+  // Giới hạn 12MB vì thiết kế có thể kèm vài ảnh/AI sticker (data URL), backend lưu thành file rồi chỉ giữ link.
+  fastify.post("/api/orders", { bodyLimit: 12 * 1024 * 1024 }, async (request, reply) => {
+    const customer = await currentCustomer(request);
+    if (!customer) {
+      return reply.status(401).send({ error: "Bạn cần đăng nhập để đặt hàng.", needLogin: true });
+    }
     const body = (request.body as Record<string, any>) || {};
     // Bẫy bot. Không dùng tên "website": trình duyệt tự điền ô đó và chặn nhầm khách thật.
     if (body.hd_trap_k9) {
@@ -52,13 +59,13 @@ export const ordersRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const input = sanitizeOrderInput(body);
-    const result = await OrderService.createOrder(input);
+    const result = await OrderService.createOrder(input, customer.id);
 
     if (!result.ok) {
       return reply.status(422).send({ errors: result.errors });
     }
 
-    return { order: result.order };
+    return { order: toPublicOrder(result.order) };
   });
 
   // Public: Tra cứu đơn hàng (hỗ trợ cả /api/orders và /api/orders/lookup, hỗ trợ tham số ma/sdt hoặc code/phone)

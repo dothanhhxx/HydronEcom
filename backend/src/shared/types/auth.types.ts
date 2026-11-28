@@ -10,3 +10,12 @@ export type AdminSession = {
 export type AuthResult =
   | { ok: true; session: AdminSession }
   | { ok: false; error: string };
+
+/** Tài khoản khách mua hàng (đăng nhập bằng số điện thoại hoặc email + mật khẩu). */
+export type Customer = {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  createdAt: string;
+};

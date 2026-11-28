@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Badge, Button, CopyButton, Icon, OrderTracker, Panel } from "@/components/ds";
 import { postJSON } from "@/lib/api";
 import { useCart } from "@/lib/cart";
-import { formatDateTime, type Order } from "@/lib/checkout";
+import { formatDateTime, hasDesign, trackSteps, type Order } from "@/lib/checkout";
 import { patchLocalOrder } from "@/lib/orders-store";
 import { SITE, zaloLink } from "@/lib/site";
 import { ItemRow, Totals } from "./Summary";
+import DesignDetails from "./DesignDetails";
 import TransferInfo from "./TransferInfo";
 
 function PayBlock({ order, onClaimed }: { order: Order; onClaimed: (at: string) => void }) {
@@ -46,6 +47,8 @@ export default function OrderView({ order: initial, fresh }: { order: Order; fre
   const day = (iso?: string) => (iso ? formatDateTime(iso).split(" · ")[1] : undefined);
   const times: (string | undefined)[] = [day(order.createdAt)];
   if (order.status > 0) times[order.status] = day(order.updatedAt);
+  const steps = trackSteps(order);
+  const designs = masked ? [] : order.items.filter((i) => i.custom);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
@@ -71,7 +74,19 @@ export default function OrderView({ order: initial, fresh }: { order: Order; fre
           </div>
           <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Đặt lúc {formatDateTime(order.createdAt)}</span>
         </div>
-        {cancelled ? <Badge tone="sale">Đơn đã hủy</Badge> : <OrderTracker current={order.status} times={times} />}
+        {cancelled ? (
+          <Badge tone="sale">Đơn đã hủy</Badge>
+        ) : (
+          <>
+            <OrderTracker current={order.status} times={times} steps={steps} />
+            <p role="status" style={{ margin: 0, display: "flex", gap: 8, fontSize: 14, lineHeight: 1.55, color: "var(--text-body)" }}>
+              <Icon name={steps[Math.min(3, order.status)].icon} size={18} color="var(--primary)" />
+              <span>
+                <strong style={{ fontWeight: 600, color: "var(--text-strong)" }}>{steps[Math.min(3, order.status)].label}.</strong> {steps[Math.min(3, order.status)].hint}
+              </span>
+            </p>
+          </>
+        )}
       </Panel>
 
       {masked && (
@@ -112,7 +127,7 @@ export default function OrderView({ order: initial, fresh }: { order: Order; fre
           <div>
             {order.express ? "Giao nhanh" : "Giao tiêu chuẩn"} · {order.payment === "vietqr" ? "Chuyển khoản ngân hàng" : "Thanh toán khi nhận hàng"}
           </div>
-          {order.items.some((i) => i.custom) && <div>Bình in riêng: Hydron gửi ảnh bản in qua Zalo trước khi giao.</div>}
+          {hasDesign(order) && <div>Bình in riêng: Hydron gửi ảnh bản in qua Zalo trước khi giao.</div>}
           {order.gift?.wrap && (
             <div style={{ display: "flex", gap: 8 }}>
               <Icon name="gift" size={18} color="var(--accent)" />
@@ -123,6 +138,16 @@ export default function OrderView({ order: initial, fresh }: { order: Order; fre
           {order.note && <div style={{ color: "var(--text-muted)" }}>Ghi chú: {order.note}</div>}
         </Panel>
       </div>
+
+      {designs.length > 0 && (
+        <Panel style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+          <h2 style={{ margin: 0, fontSize: 17, fontWeight: 500, color: "var(--text-strong)" }}>Bản thiết kế đã đặt</h2>
+          <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-muted)" }}>Hydron in đúng theo bản này. Muốn chỉnh trước khi in, bạn nhắn Zalo kèm mã đơn {order.code}.</p>
+          {designs.map((it) => (
+            <DesignDetails key={it.key} item={it} />
+          ))}
+        </Panel>
+      )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
         <Button variant="secondary" iconLeft="repeat" onClick={() => addMany(order.items.map(({ slug, size, color, qty, custom }) => ({ slug, size, color, qty, custom })))}>Mua lại đơn này</Button>

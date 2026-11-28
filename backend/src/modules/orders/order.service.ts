@@ -10,6 +10,7 @@ import {
   validateOrder,
 } from "../../shared/checkout.js";
 import { toItems } from "../../shared/catalog.js";
+import { persistDesignImages } from "./design-images.js";
 
 export type OrderListFilter = {
   status?: OrderStatus;
@@ -29,7 +30,7 @@ export type OrderMetrics = {
 
 /** Bỏ dữ liệu chỉ dành cho admin trước khi trả cho khách. */
 export function toPublicOrder(order: Order): Order {
-  const { internalNote: _internal, ...rest } = order;
+  const { internalNote: _internal, customerId: _customer, ...rest } = order;
   return rest;
 }
 
@@ -58,7 +59,8 @@ function maskOrder(order: Order): Order {
 export class OrderService {
   /** Tạo đơn hàng mới từ Storefront */
   static async createOrder(
-    input: OrderInput
+    input: OrderInput,
+    customerId: string
   ): Promise<{ ok: true; order: Order } | { ok: false; errors: Record<string, string> }> {
     const liveProducts = await ProductService.getAllProducts(true);
     const errors = validateOrder(input, liveProducts);
@@ -66,7 +68,9 @@ export class OrderService {
       return { ok: false, errors };
     }
 
-    const items = toItems(input.lines, liveProducts);
+    // Ảnh/AI sticker khách dán lên bình: lưu thành file, đơn chỉ giữ link.
+    const lines = await persistDesignImages(input.lines);
+    const items = toItems(lines, liveProducts);
     const totals = quote({
       items,
       coupon: input.coupon,
@@ -92,7 +96,8 @@ export class OrderService {
       createdAt: new Date().toISOString(),
       items,
       totals,
-      status: 0, // Mới đặt
+      status: 0, // Mới đặt: chờ duyệt thiết kế / xác nhận
+      customerId,
     };
 
     await OrderRepository.create(order);
@@ -133,6 +138,12 @@ export class OrderService {
       )
       .slice(0, limit)
       .map(maskOrder);
+  }
+
+  /** Đơn của một tài khoản khách, mới nhất trước. */
+  static async getOrdersForCustomer(customerId: string): Promise<Order[]> {
+    const all = await OrderRepository.findAll();
+    return all.filter((o) => o.customerId === customerId);
   }
 
   /** Khách báo đã chuyển khoản VietQR */

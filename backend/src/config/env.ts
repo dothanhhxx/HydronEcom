@@ -12,6 +12,8 @@ export const ENV = {
   PORT: Number(process.env.PORT) || 4000,
   HOST: process.env.HOST || "0.0.0.0",
   ADMIN_SECRET_KEY: process.env.ADMIN_SECRET_KEY || "",
+  // Khoá ký cookie đăng nhập của khách (≥ 32 ký tự). Để trống: backend tự sinh và lưu trong kho dữ liệu.
+  CUSTOMER_SESSION_SECRET: (process.env.CUSTOMER_SESSION_SECRET || "").trim(),
   CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:3000",
   WEBHOOK_URL: process.env.HYDRON_WEBHOOK_URL || process.env.LAMTRA_WEBHOOK_URL || "",
   DATA_DIR: process.env.DATA_DIR || path.resolve(BACKEND_ROOT, "data"),

@@ -31,7 +31,7 @@ const FAQ: { group: string; items: [string, string][] }[] = [
   {
     group: "Đặt hàng, giao hàng",
     items: [
-      ["Tôi có cần tạo tài khoản không?", "Không cần. Bạn chỉ cần tên, số điện thoại và địa chỉ. Hydron xác nhận đơn qua Zalo; bạn tra cứu đơn bằng mã đơn và số điện thoại."],
+      ["Tôi có cần tạo tài khoản không?", "Có, khi đặt hàng. Tạo tài khoản chỉ cần tên, số điện thoại và mật khẩu (khoảng 30 giây). Tài khoản lưu lại bản thiết kế bình của bạn và cho bạn theo dõi đơn ở mục Tài khoản: chờ duyệt thiết kế, đang in UV, đang giao hàng. Đơn đặt trước đây vẫn tra cứu được bằng mã đơn và số điện thoại."],
       ["Bao lâu thì nhận được hàng?", "Hà Nội 1 ngày, miền Bắc 1 – 3 ngày, miền Trung 2 – 4 ngày, miền Nam 3 – 5 ngày. Đơn in riêng cộng thêm thời gian in."],
       ["Phí giao hàng bao nhiêu?", `Từ ${formatVND(20000)} tùy khu vực, miễn phí cho đơn từ ${formatVND(FREE_SHIP_MIN)}.`],
       ["Tôi muốn gửi tặng người khác?", "Ở bước đặt hàng, chọn “Gửi tặng”, nhập tên và số điện thoại người nhận, thêm hộp quà kèm thiệp và chọn không kèm hóa đơn nếu muốn."],

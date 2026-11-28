@@ -5,6 +5,7 @@ import { Dialog, formatVND } from "@/components/ds";
 import { StatusBadge } from "./StatusBadge";
 import type { Order, OrderStatus } from "@/shared";
 import { ORDER_STATUS_METADATA } from "@/shared";
+import DesignDetails from "@/components/order/DesignDetails";
 
 export function OrderDetailModal({
   order,
@@ -193,6 +194,16 @@ export function OrderDetailModal({
             </table>
           </div>
         </div>
+
+        {/* Bản thiết kế để in: từng chi tiết + vị trí + link ảnh gốc */}
+        {order.items.some((i) => i.custom) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700, color: "#111827" }}>Bản thiết kế cần in</div>
+            {order.items.filter((i) => i.custom).map((it, i) => (
+              <DesignDetails key={`${it.key}-${i}`} item={it} admin />
+            ))}
+          </div>
+        )}
 
         {/* Totals & Payment Method */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14 }}>

@@ -1,6 +1,6 @@
 // AI Design for Me - Trợ lý thông minh tự động bố cục thiết kế bình 3D
 import type { Customization, CustomLayer, FontId, Product } from "@/shared/types/product.types";
-import { INKS } from "@/shared/catalog";
+import { INKS, cleanNumber } from "@/shared/catalog";
 
 export type DesignThemeId =
   | "football"
@@ -148,7 +148,7 @@ export function generateAiDesign(
   const theme = DESIGN_THEMES.find((t) => t.id === prompt.themeId) ?? DESIGN_THEMES[0];
 
   const cleanName = prompt.name.trim().toUpperCase().slice(0, 14);
-  const cleanNumber = (prompt.number ?? "").trim().slice(0, 4);
+  const numberText = cleanNumber(prompt.number);
 
   // Tìm màu bình phù hợp nhất trong danh sách màu của sản phẩm
   let targetColor = p.colors.find((c) => c.hex.toLowerCase() === theme.preferredColorHex.toLowerCase()) ?? p.colors[0];
@@ -174,11 +174,11 @@ export function generateAiDesign(
   const layers: CustomLayer[] = [];
 
   // 1. Nếu có số áo đấu (VD: 10, 07)
-  if (cleanNumber) {
+  if (numberText) {
     layers.push({
       id: `layer-num-${Date.now()}`,
       type: "number",
-      content: cleanNumber,
+      content: numberText,
       font: "block",
       color: ink,
       x: 0.5,
@@ -197,8 +197,8 @@ export function generateAiDesign(
       font: font,
       color: ink,
       x: 0.5,
-      y: cleanNumber ? 0.44 : 0.54, // Nếu có số thì tên nằm dưới số
-      scale: cleanNumber ? 1.05 : 1.25,
+      y: numberText ? 0.44 : 0.54, // Nếu có số thì tên nằm dưới số
+      scale: numberText ? 1.05 : 1.25,
       rotation: 0,
     });
   }
@@ -209,7 +209,7 @@ export function generateAiDesign(
   const secondarySticker = stList[1] ?? stList[0];
 
   if (primarySticker) {
-    if (cleanNumber && cleanName) {
+    if (numberText && cleanName) {
       // Bố cục số + tên + sticker đôi (giống hình mẫu)
       layers.push({
         id: `layer-st1-${Date.now()}`,
@@ -276,7 +276,7 @@ export function generateAiDesign(
     text: cleanName,
     font,
     ink,
-    number: cleanNumber || undefined,
+    number: numberText || undefined,
     numberFont: "block",
     sticker: primarySticker,
     layers,
@@ -286,7 +286,7 @@ export function generateAiDesign(
     custom,
     recommendedColorId: targetColor.id,
     recommendedSize: p.sizes.includes("700") ? "700" : p.sizes[0],
-    description: `Bố cục phong cách ${theme.name} với tên ${cleanName || "bạn"}, ${cleanNumber ? `số ${cleanNumber}, ` : ""}kết hợp sticker ${primarySticker} trên nền ${targetColor.name}.`,
+    description: `Bố cục phong cách ${theme.name} với tên ${cleanName || "bạn"}, ${numberText ? `số ${numberText}, ` : ""}kết hợp sticker ${primarySticker} trên nền ${targetColor.name}.`,
   };
 }
 

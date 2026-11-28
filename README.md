@@ -27,12 +27,13 @@ Lưu ý: đừng chạy `next build` vào thư mục `.next` khi `next dev` đan
 | Ảnh sản phẩm | Chưa có ảnh chụp thì tự dựng ảnh theo màu và dung tích (`components/bottle/BottleRender.tsx`); tải ảnh thật lên ở trang quản trị |
 | Ảnh chụp có sẵn | `frontend/public/assets/products/` (Hydron Dune, túi xách ly 4 màu, 5 móc khóa linh vật), khung 4:5 WebP. Ảnh theo màu: chú thích ảnh phụ chứa tên màu |
 | Móc khóa & sticker linh vật | Danh mục `moc-khoa`; 5 sticker gấu, thỏ, capybara, mèo, gấu trúc trong trình thiết kế 3D (`components/bottle/stickers.tsx`) |
-| Tự thiết kế 3D | Chọn mẫu → dung tích → màu → chữ/số (14 ký tự, 3 kiểu chữ, 5 màu mực) → sticker; xoay/zoom, tải ảnh thiết kế; phí in chữ 30.000₫, sticker 20.000₫ |
+| Tự thiết kế 3D | Chọn mẫu → dung tích → màu → Tên + Số áo (tên 14 ký tự, số 0 – 999, 3 kiểu chữ, 5 màu mực, chỉnh cỡ/vị trí cả cụm) → sticker / ảnh. Bấm chi tiết ngay trên bình để kéo thả, kéo nút góc để xoay + phóng to (điện thoại: hai ngón), sticker mới tự né chỗ đã có. AI sticker từ ảnh: tách nền, viền trắng cắt bế. Phí in tên/số 30.000₫, sticker/ảnh 20.000₫ (`lib/design-layout.ts`, `lib/sticker-engine.ts`) |
 | Mua sắm | Tìm kiếm gợi ý khi gõ (phím `/`), lọc loại/dung tích/màu/giá, sắp xếp, xem nhanh, yêu thích, giỏ hàng, mã giảm giá |
-| Đặt hàng | Không cần tài khoản, gửi tặng người khác, hộp quà + thiệp, giao nhanh, VietQR (mã QR tự điền số tiền + mã đơn) hoặc COD, tra cứu đơn bằng mã + SĐT |
+| Tài khoản | Đăng ký nhanh bằng tên + SĐT + mật khẩu (`/dang-nhap`), bắt buộc khi đặt hàng. `/tai-khoan`: theo dõi đơn (Chờ duyệt thiết kế → Đang in UV → Đang giao hàng → Đã giao) kèm chi tiết bản thiết kế và xem 3D |
+| Đặt hàng | Cần đăng nhập (giỏ hàng giữ nguyên), gửi tặng người khác, hộp quà + thiệp, giao nhanh, VietQR (mã QR tự điền số tiền + mã đơn) hoặc COD, tra cứu đơn bằng mã + SĐT |
 | Hỗ trợ | Chat trả lời tự động các câu hay gặp, chuyển sang Zalo / Messenger / gọi điện; đặt nhanh qua Zalo ở trang sản phẩm |
 | Nội dung | Giới thiệu, Cẩm nang (SEO), Hỏi đáp, Chính sách (vận chuyển, đổi trả, bảo hành, in riêng, thanh toán, bảo mật, điều khoản), Liên hệ + form báo giá in logo số lượng lớn |
-| Quản trị | Đơn hàng (hiện nội dung in của từng bình), sản phẩm (dung tích, màu, tồn kho, ảnh), tin nhắn & báo giá |
+| Quản trị | Đơn hàng (hiện từng chi tiết in: tên, số áo, sticker, ảnh + link tải ảnh gốc để in, vị trí trên bình), sản phẩm (dung tích, màu, tồn kho, ảnh), tin nhắn & báo giá |
 
 ## Cấu trúc
 
@@ -46,7 +47,7 @@ frontend/
   app/               # các trang
 backend/src/
   shared/            # bản sao catalog.ts, checkout.ts, types (đuôi import .js) — sửa cả hai nơi
-  modules/           # auth, products, orders, messages, uploads
+  modules/           # auth (admin), customers (tài khoản khách), products, orders, messages, uploads
 ```
 
 Màu thương hiệu lấy từ logo: xanh Hydron `#0688AE`, kem `#FDF2DF`, mực `#0B2A36` (`frontend/app/tokens.css`). Chữ: Unbounded (tiêu đề), Be Vietnam Pro (nội dung), Dancing Script (kiểu chữ viết tay khi in).

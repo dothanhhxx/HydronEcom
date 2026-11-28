@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, Toast } from "@/components/ds";
+import { AccountProvider } from "@/lib/account";
 import { CartProvider, useCart } from "@/lib/cart";
 import ChatWidget from "./ChatWidget";
 import Footer from "./Footer";
@@ -47,6 +48,7 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
   if (pathname.startsWith("/quan-tri")) return <>{children}</>;
 
   return (
+    <AccountProvider>
     <CartProvider>
       <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         <Header />
@@ -57,5 +59,6 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
       <MobileTabBar />
       <ShellToast />
     </CartProvider>
+    </AccountProvider>
   );
 }

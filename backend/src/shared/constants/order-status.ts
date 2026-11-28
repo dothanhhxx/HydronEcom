@@ -22,23 +22,23 @@ export const ORDER_STATUS_METADATA: Record<
   }
 > = {
   0: {
-    label: "Mới đặt",
-    description: "Khách vừa gửi đơn, chờ shop xác nhận VietQR hoặc duyệt gửi COD.",
+    label: "Chờ duyệt thiết kế",
+    description: "Khách vừa đặt. Kiểm tra bản thiết kế (tên, số áo, sticker, ảnh), đối soát VietQR hoặc gọi chốt COD.",
     tone: "neutral",
     bg: "#FFF9EB",
     fg: "#B45309",
     border: "#FDE68A",
   },
   1: {
-    label: "Đã xác nhận",
-    description: "Đã khớp tiền chuyển khoản VietQR hoặc chốt đơn COD qua điện thoại.",
+    label: "Đang in UV",
+    description: "Đã duyệt thiết kế và chốt đơn; bình đang được in UV (đơn không in thì đang đóng gói).",
     tone: "accent",
     bg: "#ECFDF5",
     fg: "#047857",
     border: "#A7F3D0",
   },
   2: {
-    label: "Đang giao",
+    label: "Đang giao hàng",
     description: "Đã bàn giao cho bưu cục hoặc shipper đang trên đường tới người nhận.",
     tone: "new",
     bg: "#EFF6FF",
@@ -47,7 +47,7 @@ export const ORDER_STATUS_METADATA: Record<
   },
   3: {
     label: "Hoàn thành",
-    description: "Khách đã nhận trà an toàn, đơn hàng kết thúc thành công.",
+    description: "Khách đã nhận bình an toàn, đơn hàng kết thúc thành công.",
     tone: "success",
     bg: "#F0FDF4",
     fg: "#15803D",

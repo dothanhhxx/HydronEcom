@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import AuthForm from "@/components/account/AuthForm";
 import { Badge, Button, Icon, Input, Panel, Skeleton, formatVND } from "@/components/ds";
 import { ProductGridList } from "@/components/catalog/ProductCard";
+import { useAccount, type Customer } from "@/lib/account";
+import { postJSON } from "@/lib/api";
 import { useCart } from "@/lib/cart";
-import { ORDER_STEPS, formatDateTime, isPhone, normalizePhone, type Order } from "@/lib/checkout";
-import { RESET_DAYS, clearCurrentUser, currentUser, historyResetAt, localOrder, localOrders, removeAddress, savedAddresses, setCurrentUser, sweepHistories, type SavedAddress } from "@/lib/orders-store";
+import { ORDER_STEPS, formatDateTime, isPhone, normalizePhone, statusText, type Order } from "@/lib/checkout";
+import { localOrder, localOrders, removeAddress, savedAddresses, type SavedAddress } from "@/lib/orders-store";
 import { zaloLink } from "@/lib/site";
 import OrderView from "./OrderView";
 
@@ -23,7 +26,15 @@ const Loading = () => (
 export function OrderSuccess() {
   const code = useSearchParams().get("ma") ?? "";
   const [order, setOrder] = useState<Order | null | undefined>(undefined);
-  useEffect(() => setOrder(localOrder(code) ?? null), [code]);
+  useEffect(() => {
+    const local = localOrder(code);
+    if (local) return setOrder(local);
+    let alive = true;
+    fetchJSON<{ order: Order }>(`/api/me/orders/${encodeURIComponent(code)}`).then((d) => alive && setOrder(d?.order ?? null));
+    return () => {
+      alive = false;
+    };
+  }, [code]);
   return (
     <div className="lt-container" style={{ paddingTop: "32px", paddingBottom: "80px", maxWidth: 900 }}>
       {order === undefined ? (
@@ -40,15 +51,6 @@ export function OrderSuccess() {
   );
 }
 
-/** Trạng thái theo cách khách hiểu: đơn đang ở đâu, không phải mã nội bộ. */
-const STATUS_TEXT: Record<number, { label: string; tone: "neutral" | "new" | "accent" | "success" | "sale" }> = {
-  0: { label: "Chờ xác nhận", tone: "neutral" },
-  1: { label: "Đang chuẩn bị hàng", tone: "new" },
-  2: { label: "Đang trên đường giao", tone: "accent" },
-  3: { label: "Đã giao", tone: "success" },
-  [-1]: { label: "Đã hủy", tone: "sale" },
-};
-
 /** Thanh 4 nấc gọn cho từng dòng đơn; chữ trạng thái nằm ở Badge, thanh này chỉ minh họa. */
 function MiniTrack({ status }: { status: number }) {
   return (
@@ -61,7 +63,7 @@ function MiniTrack({ status }: { status: number }) {
 }
 
 function OrderRow({ order, onOpen, rowRef }: { order: Order; onOpen: () => void; rowRef: (el: HTMLButtonElement | null) => void }) {
-  const st = STATUS_TEXT[order.status] ?? STATUS_TEXT[0];
+  const st = statusText(order);
   const qty = order.items.reduce((n, i) => n + i.qty, 0);
   return (
     <li style={{ borderBottom: "1px solid var(--border-hairline)" }}>
@@ -237,101 +239,201 @@ export function OrderLookup() {
   );
 }
 
-/** /tai-khoan: tạm dùng dữ liệu trên thiết bị cho tới khi có đăng nhập (GĐ3). */
+type AccountFilter = "all" | "active" | "done" | "cancelled";
+const FILTERS: { id: AccountFilter; label: string; match: (o: Order) => boolean }[] = [
+  { id: "all", label: "Tất cả", match: () => true },
+  { id: "active", label: "Đang xử lý", match: (o) => o.status >= 0 && o.status < 3 },
+  { id: "done", label: "Đã giao", match: (o) => o.status === 3 },
+  { id: "cancelled", label: "Đã hủy", match: (o) => o.status < 0 },
+];
+
+/** Một dòng đơn trong "Theo dõi đơn hàng": bấm để mở trang chi tiết đơn. */
+function AccountOrderRow({ order }: { order: Order }) {
+  const st = statusText(order);
+  const qty = order.items.reduce((n, i) => n + i.qty, 0);
+  const designs = order.items.filter((i) => i.custom).length;
+  return (
+    <li style={{ borderBottom: "1px solid var(--border-hairline)" }}>
+      <Link href={`/tai-khoan/don-hang/${order.code}`} className="hd-order-row" aria-label={`Xem đơn ${order.code}, ${st.label}`} style={{ textDecoration: "none" }}>
+        <span style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: "1 1 auto" }}>
+          <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+            <strong style={{ fontSize: 16, fontWeight: 700, letterSpacing: ".04em", color: "var(--text-strong)" }}>{order.code}</strong>
+            <Badge tone={st.tone}>{st.label}</Badge>
+            {designs > 0 && (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, color: "var(--primary)" }}>
+                <Icon name="pencil" size={13} />
+                {designs} bình in riêng
+              </span>
+            )}
+          </span>
+          <span style={{ fontSize: 14, lineHeight: 1.5, color: "var(--text-body)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {qty} sản phẩm: {order.items.map((i) => i.name).join(", ")}
+          </span>
+          <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Đặt lúc {formatDateTime(order.createdAt)}</span>
+          {order.status >= 0 && <MiniTrack status={order.status} />}
+        </span>
+        <span style={{ display: "flex", alignItems: "center", gap: 6, flex: "none", fontSize: 15, fontWeight: 500, color: "var(--text-strong)" }}>
+          {formatVND(order.totals.total)}
+          <Icon name="chevron-right" size={18} color="var(--text-muted)" />
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function ProfileCard() {
+  const { user, logout, setUser } = useAccount();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+
+  const save = async () => {
+    setBusy(true);
+    const r = await postJSON<{ user: Customer }>("/api/auth/me", { name, email }, "PATCH");
+    setBusy(false);
+    if (r.ok) {
+      setUser(r.data.user);
+      setEditing(false);
+      setErrors({});
+    } else setErrors(r.errors ?? { name: r.error ?? "Chưa lưu được, bạn thử lại nhé." });
+  };
+
+  return (
+    <Panel style={{ padding: 20, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 16 }}>
+      <span aria-hidden style={{ width: 52, height: 52, borderRadius: 26, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--primary)", color: "var(--text-on-primary)", font: "600 20px var(--font-display)" }}>
+        {user.name.trim().split(/\s+/).pop()?.[0]?.toUpperCase() ?? "H"}
+      </span>
+      {editing ? (
+        <form onSubmit={(e) => { e.preventDefault(); save(); }} style={{ flex: "1 1 320px", display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+          <div style={{ flex: "1 1 200px" }}><Input label="Họ và tên" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} autoComplete="name" /></div>
+          <div style={{ flex: "1 1 200px" }}><Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={errors.email} autoComplete="email" /></div>
+          <div style={{ display: "flex", gap: 8, marginTop: 25 }}>
+            <Button type="submit" disabled={busy}>{busy ? "Đang lưu…" : "Lưu"}</Button>
+            <Button variant="ghost" onClick={() => { setEditing(false); setErrors({}); }}>Hủy</Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <div style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+            <strong style={{ fontSize: 18, fontWeight: 600, color: "var(--text-strong)" }}>{user.name}</strong>
+            <span style={{ fontSize: 14, color: "var(--text-muted)" }}>
+              {user.phone}
+              {user.email ? ` · ${user.email}` : ""}
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Button variant="ghost" size="sm" iconLeft="pencil" onClick={() => { setName(user.name); setEmail(user.email ?? ""); setEditing(true); }}>Sửa</Button>
+            <Button variant="secondary" size="sm" iconLeft="log-out" onClick={() => logout()}>Đăng xuất</Button>
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/** /tai-khoan: hồ sơ + theo dõi đơn hàng (lấy từ server theo tài khoản), sổ địa chỉ, yêu thích. */
 export function AccountPage() {
-  const { wishlist, addMany } = useCart();
+  const { user, ready } = useAccount();
+  const { wishlist } = useCart();
   const [orders, setOrders] = useState<Order[]>();
+  const [loadError, setLoadError] = useState(false);
+  const [filter, setFilter] = useState<AccountFilter>("all");
   const [book, setBook] = useState<SavedAddress[]>([]);
-  const [user, setUser] = useState("");
-  const [resetAt, setResetAt] = useState<Date>();
-  const [phoneInput, setPhoneInput] = useState("");
-  const [phoneError, setPhoneError] = useState<string>();
 
-  const load = () => {
-    const u = currentUser();
-    setUser(u);
-    setOrders(localOrders(u));
-    setResetAt(historyResetAt(u));
-  };
+  useEffect(() => setBook(savedAddresses()), []);
+
   useEffect(() => {
-    sweepHistories();
-    load();
-    setBook(savedAddresses());
-  }, []);
-
-  const switchUser = () => {
-    if (!isPhone(phoneInput)) return setPhoneError("Số điện thoại chưa đúng, ví dụ 0912 345 678.");
-    setPhoneError(undefined);
-    setCurrentUser(phoneInput);
-    setPhoneInput("");
-    load();
-  };
-  const signOut = () => {
-    clearCurrentUser();
-    load();
-  };
+    if (!user) return setOrders(undefined);
+    let alive = true;
+    setLoadError(false);
+    fetchJSON<{ orders: Order[] }>("/api/me/orders").then((d) => {
+      if (!alive) return;
+      setOrders(d?.orders ?? []);
+      setLoadError(!d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [user]);
 
   const h2 = { margin: "0 0 16px", fontSize: 20, fontWeight: 500, color: "var(--text-strong)" } as const;
 
-  return (
-    <div className="lt-container" style={{ paddingTop: "8px", paddingBottom: "80px", display: "flex", flexDirection: "column", gap: 48 }}>
-      <Panel tone="info" style={{ padding: "16px 20px", display: "flex", gap: 12, fontSize: 14, lineHeight: 1.6 }}>
-        <Icon name="info" size={20} color="var(--primary)" />
-        <span>
-          Bạn không cần tài khoản để mua hàng. Trang này lưu đơn hàng (riêng theo từng số điện thoại, tự làm mới sau mỗi 3 ngày), địa chỉ và sản phẩm yêu thích ngay trên điện thoại hoặc máy tính bạn đang dùng.
-          Để xem đơn đặt từ máy khác, bạn dùng <Link href="/tra-cuu-don">tra cứu đơn</Link>.
-        </span>
-      </Panel>
+  if (!ready)
+    return (
+      <div className="lt-container" style={{ paddingTop: 8, paddingBottom: 80 }}>
+        <Loading />
+      </div>
+    );
 
-      <section>
-        <h2 style={h2}>Lịch sử mua hàng</h2>
-        {user ? (
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 16, fontSize: 14, color: "var(--text-body)" }}>
-            <span>
-              Số điện thoại: <strong style={{ fontWeight: 500, color: "var(--text-strong)" }}>{user}</strong>
-              {resetAt ? ` · Lịch sử tự làm mới lúc ${formatDateTime(resetAt.toISOString())}` : ` · Lịch sử tự làm mới sau mỗi ${RESET_DAYS} ngày`}
-            </span>
-            <Button variant="ghost" size="sm" onClick={signOut}>Không phải bạn?</Button>
-          </div>
-        ) : (
-          <form onSubmit={(e) => { e.preventDefault(); switchUser(); }} style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start", marginBottom: 16, maxWidth: 560 }}>
-            <div style={{ flex: "1 1 220px" }}>
-              <Input label="Số điện thoại đặt hàng" type="tel" inputMode="tel" value={phoneInput} onChange={(e) => setPhoneInput(e.target.value)} error={phoneError} hint={`Mỗi số điện thoại có lịch sử riêng, tự làm mới sau mỗi ${RESET_DAYS} ngày.`} />
-            </div>
-            <Button type="submit" style={{ marginTop: 25, height: 48 }}>Xem lịch sử</Button>
-          </form>
-        )}
+  if (!user)
+    return (
+      <div className="lt-container" style={{ paddingTop: 8, paddingBottom: 80, display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
+        <AuthForm intro={<>Đăng nhập để theo dõi đơn hàng và xem lại các bản thiết kế bình bạn đã đặt.</>} />
+        <p style={{ margin: 0, maxWidth: 460, fontSize: 13.5, lineHeight: 1.6, color: "var(--text-muted)" }}>
+          Đơn đặt trước khi có tài khoản: bạn <Link href="/tra-cuu-don">tra cứu bằng số điện thoại</Link>.
+        </p>
+      </div>
+    );
+
+  const list = (orders ?? []).filter(FILTERS.find((f) => f.id === filter)!.match);
+  const active = (orders ?? []).filter(FILTERS[1].match).length;
+
+  return (
+    <div className="lt-container" style={{ paddingTop: "8px", paddingBottom: "80px", display: "flex", flexDirection: "column", gap: 40 }}>
+      <ProfileCard />
+
+      <section aria-labelledby="theo-doi-don">
+        <h2 id="theo-doi-don" style={h2}>Theo dõi đơn hàng</h2>
         {orders === undefined ? (
           <Loading />
-        ) : !user ? null : orders.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 15, color: "var(--text-body)" }}>Chưa có đơn nào trong {RESET_DAYS} ngày gần đây. <Link href="/san-pham">Chọn bình</Link></p>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {orders.map((o) => (
-              <div key={o.code} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "16px 0", borderBottom: "1px solid var(--border-hairline)" }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-                  <span style={{ fontSize: 15, fontWeight: 500, color: "var(--text-strong)" }}>
-                    {o.code} · {formatVND(o.totals.total)}
-                  </span>
-                  <span style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                    {formatDateTime(o.createdAt)} · {o.items.map((i) => i.name).join(", ")}
-                  </span>
-                  <span style={{ fontSize: 13, color: "var(--primary)" }}>{o.status < 0 ? "Đã hủy" : ORDER_STEPS[o.status as 0 | 1 | 2 | 3]}</span>
-                </div>
-                <div style={{ display: "flex", gap: 8 }}>
-                  <Button variant="ghost" size="sm" href={`/dat-hang-thanh-cong?ma=${o.code}`}>Chi tiết</Button>
-                  <Button variant="secondary" size="sm" iconLeft="repeat" onClick={() => addMany(o.items.map(({ slug, size, color, qty, custom }) => ({ slug, size, color, qty, custom })))}>Mua lại</Button>
-                </div>
-              </div>
-            ))}
+        ) : loadError ? (
+          <div role="alert" style={{ display: "flex", gap: 8, fontSize: 14, color: "var(--danger)" }}>
+            <Icon name="info" size={18} />
+            <span>Chưa tải được đơn hàng. Bạn kiểm tra kết nối rồi tải lại trang, hoặc <a href={zaloLink()}>nhắn Zalo</a>.</span>
           </div>
+        ) : orders.length === 0 ? (
+          <Panel style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}>
+            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6 }}>Bạn chưa có đơn nào trong tài khoản này.</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              <Button href="/thiet-ke-3d" iconLeft="pencil">Thiết kế bình của bạn</Button>
+              <Button variant="secondary" href="/san-pham">Xem các mẫu bình</Button>
+            </div>
+          </Panel>
+        ) : (
+          <>
+            <div role="group" aria-label="Lọc đơn hàng" className="hd-seg" style={{ marginBottom: 8, flexWrap: "wrap" }}>
+              {FILTERS.map((f) => (
+                <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                  {f.label} ({orders.filter(f.match).length})
+                </button>
+              ))}
+            </div>
+            <p role="status" style={{ margin: "0 0 4px", fontSize: 14, color: "var(--text-muted)" }}>
+              {active > 0 ? `${active} đơn đang được xử lý. ` : ""}Chọn một đơn để xem đang ở bước nào và chi tiết bản thiết kế.
+            </p>
+            {list.length === 0 ? (
+              <p style={{ margin: "12px 0 0", fontSize: 15, color: "var(--text-body)" }}>Không có đơn nào ở mục này.</p>
+            ) : (
+              <ul style={{ listStyle: "none", margin: "8px 0 0", padding: 0, borderTop: "1px solid var(--border-hairline)" }}>
+                {list.map((o) => (
+                  <AccountOrderRow key={o.code} order={o} />
+                ))}
+              </ul>
+            )}
+          </>
         )}
+        <p style={{ margin: "16px 0 0", fontSize: 13.5, color: "var(--text-muted)" }}>
+          Đơn đặt trước khi có tài khoản: <Link href="/tra-cuu-don">tra cứu bằng số điện thoại</Link>.
+        </p>
       </section>
 
       <section>
         <h2 style={h2}>Sổ địa chỉ</h2>
         {book.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 15, color: "var(--text-body)" }}>Địa chỉ bạn dùng khi đặt hàng sẽ được lưu ở đây để lần sau điền nhanh.</p>
+          <p style={{ margin: 0, fontSize: 15, color: "var(--text-body)" }}>Địa chỉ bạn dùng khi đặt hàng sẽ được lưu ở đây (trên thiết bị này) để lần sau điền nhanh.</p>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
             {book.map((a, i) => (
@@ -354,6 +456,51 @@ export function AccountPage() {
         <h2 style={h2}>Sản phẩm yêu thích ({wishlist.length})</h2>
         <Link href="/yeu-thich">Xem danh sách yêu thích</Link>
       </section>
+    </div>
+  );
+}
+
+/** /tai-khoan/don-hang/[ma]: chi tiết một đơn của tài khoản (trạng thái + bản thiết kế). */
+export function AccountOrderDetail({ code }: { code: string }) {
+  const { user, ready } = useAccount();
+  const [state, setState] = useState<{ order?: Order; error?: string }>();
+
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    setState(undefined);
+    fetch(`/api/me/orders/${encodeURIComponent(code)}`, { cache: "no-store" })
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as { order?: Order; error?: string };
+        if (alive) setState(r.ok && d.order ? { order: d.order } : { error: d.error ?? "Không tìm thấy đơn này trong tài khoản của bạn." });
+      })
+      .catch(() => alive && setState({ error: "Mạng đang chập chờn. Bạn kiểm tra kết nối rồi tải lại trang." }));
+    return () => {
+      alive = false;
+    };
+  }, [user, code]);
+
+  return (
+    <div className="lt-container" style={{ paddingTop: 8, paddingBottom: 80, maxWidth: 900, display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ alignSelf: "flex-start" }}>
+        <Button variant="ghost" size="sm" iconLeft="arrow-left" href="/tai-khoan">Tất cả đơn hàng</Button>
+      </div>
+      {!ready ? (
+        <Loading />
+      ) : !user ? (
+        <div style={{ display: "flex", justifyContent: "center" }}>
+          <AuthForm intro={<>Đăng nhập để xem đơn {code}.</>} />
+        </div>
+      ) : !state ? (
+        <Loading />
+      ) : state.order ? (
+        <OrderView key={state.order.code} order={state.order} />
+      ) : (
+        <Panel style={{ padding: 24, display: "flex", flexDirection: "column", gap: 14, alignItems: "flex-start" }}>
+          <p role="alert" style={{ margin: 0, fontSize: 15, lineHeight: 1.6 }}>{state.error}</p>
+          <Button variant="secondary" href="/tra-cuu-don">Tra cứu bằng số điện thoại</Button>
+        </Panel>
+      )}
     </div>
   );
 }

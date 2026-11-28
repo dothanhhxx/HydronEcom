@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Đặt hàng", robots: { index: fals
 export default function Page() {
   return (
     <>
-      <PageHeader plain title="Đặt hàng" crumbs={[{ label: "Đặt hàng" }]} desc="Không cần tài khoản. Hydron xác nhận qua Zalo trong 30 phút." />
+      <PageHeader plain title="Đặt hàng" crumbs={[{ label: "Đặt hàng" }]} desc="Đăng nhập để lưu bản thiết kế và theo dõi đơn. Hydron xác nhận qua Zalo trong 30 phút." />
       <CheckoutForm />
     </>
   );

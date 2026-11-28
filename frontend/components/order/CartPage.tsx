@@ -115,7 +115,7 @@ export default function CartPage() {
           <CouponBox />
           <Totals q={q} shippingNote={`Phí từ ${formatVND(SHIPPING_FEE["noi-tinh"])} tùy tỉnh. Miễn phí cho đơn từ ${formatVND(FREE_SHIP_MIN)}.`} />
           <Button href="/thanh-toan" size="lg" fullWidth iconRight="arrow-right">Đặt hàng</Button>
-          <span style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center" }}>Thanh toán VietQR hoặc COD · Không cần tạo tài khoản</span>
+          <span style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center" }}>Thanh toán VietQR hoặc COD · Đăng nhập nhanh bằng SĐT để đặt</span>
         </Panel>
       </aside>
     </div>

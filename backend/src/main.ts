@@ -7,6 +7,7 @@ import { ENV } from "./config/env.js";
 import { JsonStore } from "./infrastructure/persistence/json-store.js";
 import { adminKeyConfigured } from "./modules/auth/auth.service.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
+import { customersRoutes } from "./modules/customers/customers.routes.js";
 import { productsRoutes } from "./modules/products/products.routes.js";
 import { ordersRoutes } from "./modules/orders/orders.routes.js";
 import { messagesRoutes } from "./modules/messages/messages.routes.js";
@@ -15,6 +16,8 @@ import { uploadsRoutes } from "./modules/uploads/uploads.routes.js";
 async function bootstrap() {
   const server = Fastify({
     logger: true,
+    // Chạy sau proxy (Render, rewrite của Next.js): lấy IP thật của khách từ X-Forwarded-For để chống dò mật khẩu theo IP.
+    trustProxy: true,
   });
 
   // 1. CORS
@@ -79,6 +82,7 @@ async function bootstrap() {
 
   // 6. Đăng ký các modules
   await server.register(authRoutes);
+  await server.register(customersRoutes);
   await server.register(productsRoutes);
   await server.register(ordersRoutes);
   await server.register(messagesRoutes);

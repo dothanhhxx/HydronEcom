@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Choice, Icon, Input, Panel, Select, Skeleton, formatVND } from "@/components/ds";
+import AuthForm from "@/components/account/AuthForm";
+import { useAccount } from "@/lib/account";
 import { postJSON } from "@/lib/api";
 import { useCart } from "@/lib/cart";
 import { EXPRESS_FEE, GIFT_WRAP_FEE, GIFT_WRAP_FREE_MIN, PROVINCES, SHIPPING_DAYS, newOrderCode, quote, regionOf, validateOrder, type Order, type OrderInput, type Payment } from "@/lib/checkout";
@@ -29,6 +31,7 @@ const two = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220
 export default function CheckoutForm() {
   const router = useRouter();
   const { items, lines, ready, coupon, clear, products } = useCart();
+  const { user, ready: accountReady, refresh, logout } = useAccount();
   const [book, setBook] = useState<SavedAddress[]>([]);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -67,6 +70,16 @@ export default function CheckoutForm() {
     if (b[0]) fill(b[0]);
   }, []);
 
+  // Vừa đăng nhập / tạo tài khoản: điền sẵn người đặt từ hồ sơ (ưu tiên địa chỉ đã lưu của chính SĐT này).
+  useEffect(() => {
+    if (!user) return;
+    const mine = savedAddresses().find((a) => a.phone === user.phone);
+    if (mine) return fill(mine);
+    setName((v) => v || user.name);
+    setPhone((v) => v || user.phone);
+    setEmail((v) => v || user.email || "");
+  }, [user]);
+
   const q = useMemo(() => quote({ items, coupon, province, express, giftWrap: wrap }), [items, coupon, province, express, wrap]);
   const region = regionOf(province);
 
@@ -103,6 +116,12 @@ export default function CheckoutForm() {
     setBusy(true);
     const r = await postJSON<{ order: Order }>("/api/orders", { ...data, hd_trap_k9: website });
     setBusy(false);
+    if (!r.ok && r.status === 401) {
+      // Phiên hết hạn giữa chừng: hiện lại cổng đăng nhập, thông tin đã điền vẫn giữ.
+      setFailure(undefined);
+      await refresh();
+      return;
+    }
     if (!r.ok) {
       if (r.errors) setErrors(r.errors);
       setFailure(r.error ?? "Hydron chưa nhận được đơn. Bạn kiểm tra lại thông tin, hoặc nhắn Zalo để đặt trực tiếp.");
@@ -116,7 +135,7 @@ export default function CheckoutForm() {
     router.replace(`/dat-hang-thanh-cong?ma=${order.code}`);
   };
 
-  if (!ready || placed)
+  if (!ready || !accountReady || placed)
     return (
       <div className="lt-container" style={{ paddingTop: "16px", paddingBottom: "80px", display: "flex", flexDirection: "column", gap: 14, maxWidth: 640 }}>
         <Skeleton h={28} w="40%" />
@@ -136,6 +155,37 @@ export default function CheckoutForm() {
       </div>
     );
 
+  // Cổng đăng nhập: bắt buộc có tài khoản để lưu bản thiết kế và theo dõi đơn. Giỏ hàng giữ nguyên.
+  if (!user)
+    return (
+      <div className="lt-container" style={{ paddingTop: "8px", paddingBottom: "80px", display: "flex", flexWrap: "wrap", gap: "32px clamp(28px,4vw,56px)", alignItems: "flex-start" }}>
+        <div style={{ flex: "1 1 400px", minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
+          <AuthForm
+            intro={
+              <>
+                <strong style={{ display: "block", fontSize: 17, fontWeight: 600, color: "var(--text-strong)", marginBottom: 4 }}>Đăng nhập để đặt hàng</strong>
+                Hydron lưu bản thiết kế bình vào tài khoản của bạn và cập nhật từng bước: duyệt thiết kế, in UV, giao hàng.
+              </>
+            }
+          />
+        </div>
+        <aside style={{ flex: "1 1 300px", maxWidth: 440, minWidth: 0 }}>
+          <Panel style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+              <h2 style={{ margin: 0, fontSize: 17, fontWeight: 500, color: "var(--text-strong)" }}>Giỏ hàng ({items.length})</h2>
+              <Link href="/gio-hang" style={{ fontSize: 13 }}>Sửa giỏ</Link>
+            </div>
+            <div style={{ marginTop: -8 }}>
+              {items.map((it) => (
+                <ItemRow key={it.key} item={it} link={false} />
+              ))}
+            </div>
+            <Totals q={q} />
+          </Panel>
+        </aside>
+      </div>
+    );
+
   return (
     <form
       noValidate
@@ -148,6 +198,13 @@ export default function CheckoutForm() {
     >
       <div style={{ flex: "1 1 480px", minWidth: 0 }}>
         <Step n={1} title="Người đặt hàng">
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "10px 14px", borderRadius: 8, background: "var(--bg-sunken)", fontSize: 13.5, color: "var(--text-body)" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Icon name="user" size={16} color="var(--primary)" />
+              Đặt bằng tài khoản <strong style={{ fontWeight: 600, color: "var(--text-strong)" }}>{user.name}</strong> · {user.phone}
+            </span>
+            <button type="button" className="hd-linklike" style={{ fontSize: 13 }} onClick={() => logout()}>Không phải bạn?</button>
+          </div>
           {book.length > 1 && (
             <Select aria-label="Chọn địa chỉ đã dùng" placeholder="Dùng thông tin đã lưu…" value="" onChange={(e) => e.target.value && fill(book[Number(e.target.value)])} options={book.map((a, i) => ({ value: String(i), label: `${a.name} · ${a.phone} · ${a.province}` }))} />
           )}

@@ -19,4 +19,11 @@ export class LocalDiskStorage {
       filename,
     };
   }
+
+  /** Ghi buffer với tên file đã đặt sẵn (ảnh thiết kế của khách). */
+  static async saveNamed(buffer: Buffer, filename: string): Promise<string> {
+    await this.ensureDir();
+    await writeFile(path.join(ENV.UPLOADS_DIR, filename), buffer);
+    return `/uploads/${filename}`;
+  }
 }

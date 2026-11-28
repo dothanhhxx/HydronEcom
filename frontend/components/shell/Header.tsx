@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import ProductVisual, { tintFor } from "@/components/bottle/ProductVisual";
 import { Dialog, Icon, formatVND } from "@/components/ds";
+import { useAccount } from "@/lib/account";
 import { useCart } from "@/lib/cart";
 import { FREE_SHIP_MIN } from "@/lib/checkout";
 import { priceRange } from "@/lib/products";
@@ -128,6 +129,7 @@ function SearchDialog({ open, onClose }: { open: boolean; onClose: () => void })
 export default function Header() {
   const pathname = usePathname();
   const { count, ready } = useCart();
+  const { user } = useAccount();
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -194,8 +196,9 @@ export default function Header() {
             <Link href="/yeu-thich" aria-label="Yêu thích" className="hd-icon-btn lt-desktop">
               <Icon name="heart" size={21} />
             </Link>
-            <Link href="/tai-khoan" aria-label="Tài khoản" className="hd-icon-btn lt-desktop">
+            <Link href={user ? "/tai-khoan" : "/dang-nhap"} aria-label={user ? `Tài khoản của ${user.name}` : "Đăng nhập"} title={user ? `Tài khoản: ${user.name}` : "Đăng nhập"} className="hd-icon-btn lt-desktop" style={{ position: "relative" }}>
               <Icon name="user" size={21} />
+              {user && <span aria-hidden style={{ position: "absolute", right: 8, bottom: 9, width: 8, height: 8, borderRadius: 4, background: "var(--success)", boxShadow: "0 0 0 2px var(--surface-page, #fff)" }} />}
             </Link>
             <Link href="/gio-hang" aria-label={`Giỏ hàng, ${count} sản phẩm`} className="hd-icon-btn" style={{ marginRight: -8 }}>
               <Icon name="shopping-bag" size={22} />

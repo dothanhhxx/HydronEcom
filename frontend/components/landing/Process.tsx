@@ -35,7 +35,7 @@ export default function Process({ models }: { models: number }) {
             <span>đến chiếc bình của bạn</span>
           </h2>
           <p className="hd-process-lead">
-            {models} mẫu bình thép 304, mọi mẫu đều in được tên. Bạn thiết kế trên web, Hydron lo phần in và giao tận tay, không cần tài khoản.
+            {models} mẫu bình thép 304, mọi mẫu đều in được tên. Bạn thiết kế trên web, Hydron lo phần in và giao tận tay, theo dõi từng bước ngay trong tài khoản.
           </p>
           <Link href="/thiet-ke-3d" className="hd-btn hd-btn-primary">
             <Icon name="pencil" size={18} />Mở trình thiết kế 3D

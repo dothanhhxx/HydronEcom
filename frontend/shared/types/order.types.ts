@@ -88,6 +88,8 @@ export type Order = OrderInput & {
   status: OrderStatus;
   paidClaimedAt?: string;
   internalNote?: string;
+  /** Tài khoản khách đã đặt đơn (bắt buộc đăng nhập từ 11/2026; đơn cũ không có). */
+  customerId?: string;
   /** Bản rút gọn khi tra cứu chỉ bằng SĐT: đã che mã đơn, tên, địa chỉ, ghi chú. */
   masked?: boolean;
 };

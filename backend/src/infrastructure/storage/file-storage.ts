@@ -36,4 +36,11 @@ export class FileStorage {
     if (error) throw new Error(`[FileStorage] tải ${filename}: ${error.message}`);
     return bucket.getPublicUrl(filename).data.publicUrl;
   }
+
+  /** Lưu ảnh / AI sticker khách dán lên bình (đã kiểm định dạng ở OrderService). Trả về URL công khai. */
+  static async saveDesignImage(buffer: Buffer, ext: "png" | "jpg" | "webp"): Promise<string> {
+    const filename = `design_${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${ext}`;
+    if (!appwriteEnabled && !supabaseEnabled) return LocalDiskStorage.saveNamed(buffer, filename);
+    return this.putObject(filename, buffer, MIME[ext]);
+  }
 }

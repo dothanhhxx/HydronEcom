@@ -124,16 +124,16 @@ const TRACK_STEPS = [
   { label: "Hoàn thành", icon: "package" },
 ];
 
-export function OrderTracker({ current = 0, times = [] }: { current?: number; times?: (string | undefined)[] }) {
+export function OrderTracker({ current = 0, times = [], steps = TRACK_STEPS }: { current?: number; times?: (string | undefined)[]; steps?: { label: string; icon: string }[] }) {
   return (
     <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", fontFamily: "var(--font-ui)" }}>
-      {TRACK_STEPS.map((s, i) => {
+      {steps.map((s, i) => {
         const done = i < current;
         const active = i === current;
         const reached = i <= current;
         return (
           <li key={s.label} aria-current={active ? "step" : undefined} style={{ position: "relative", flex: "1 1 0", minWidth: 0, display: "grid", justifyItems: "center", alignContent: "start", rowGap: 8, textAlign: "center" }}>
-            {i < TRACK_STEPS.length - 1 && <span style={{ position: "absolute", top: 16, left: "50%", width: "100%", height: 1, background: done ? "var(--primary)" : "var(--border-strong)" }} />}
+            {i < steps.length - 1 && <span style={{ position: "absolute", top: 16, left: "50%", width: "100%", height: 1, background: done ? "var(--primary)" : "var(--border-strong)" }} />}
             <span
               style={{
                 width: 32, height: 32, borderRadius: 16, zIndex: 1, display: "flex", alignItems: "center", justifyContent: "center",
