@@ -125,7 +125,7 @@ function removeBackground(ctx: CanvasRenderingContext2D, w: number, h: number): 
   const step = Math.max(1, Math.floor((w + h) / 200));
   for (let x = 0; x < w; x += step) { sample(x, 0); sample(x, h - 1); }
   for (let y = 0; y < h; y += step) { sample(0, y); sample(w - 1, y); }
-  const med = (a: number[]) => a.sort((p, q) => p - q)[a.length >> 1];
+  const med = (a: number[]) => [...a].sort((p, q) => p - q)[a.length >> 1];
   const br = med(rs), bg = med(gs), bb = med(bs);
 
   // Mép ảnh phải phần lớn giống màu nền, nếu không thì đây là ảnh không có nền đơn sắc.
@@ -172,7 +172,10 @@ function removeBackground(ctx: CanvasRenderingContext2D, w: number, h: number): 
     // Mép chủ thể sát nền: làm mờ dần để không lởm chởm răng cưa.
     const x = p % w;
     const nearBg = (x > 0 && bgMask[p - 1]) || (x < w - 1 && bgMask[p + 1]) || (p >= w && bgMask[p - w]) || (p < n - w && bgMask[p + w]);
-    if (nearBg && dist[p] < TOL + SOFT) d[p * 4 + 3] = Math.round((d[p * 4 + 3] * (dist[p] - TOL * 0.6)) / (SOFT + TOL * 0.4));
+    if (nearBg && dist[p] < TOL + SOFT) {
+      const ratio = Math.min(1, Math.max(0, (dist[p] - TOL * 0.6) / (SOFT + TOL * 0.4)));
+      d[p * 4 + 3] = Math.round(d[p * 4 + 3] * ratio);
+    }
   }
   ctx.putImageData(img, 0, 0);
   return true;
@@ -266,7 +269,7 @@ function alphaBounds(ctx: CanvasRenderingContext2D, w: number, h: number) {
 }
 
 /** Biến đổi khoảng cách Euclid 1 chiều (Felzenszwalb–Huttenlocher), dùng lặp theo hàng rồi theo cột. */
-function edt1d(f: Float32Array, n: number, out: Float32Array, v: Int32Array, z: Float32Array) {
+function edt1d(f: Float64Array, n: number, out: Float64Array, v: Int32Array, z: Float64Array) {
   let k = 0;
   v[0] = 0;
   z[0] = -Infinity;
@@ -291,11 +294,11 @@ function edt1d(f: Float32Array, n: number, out: Float32Array, v: Int32Array, z: 
 
 /** Khoảng cách (pixel) từ mỗi điểm tới điểm thuộc mặt nạ gần nhất. */
 function distanceField(mask: Uint8Array, w: number, h: number) {
-  const INF = 1e12;
+  const INF = 1e9;
   const grid = new Float32Array(w * h);
   for (let i = 0; i < grid.length; i++) grid[i] = mask[i] ? 0 : INF;
   const m = Math.max(w, h);
-  const f = new Float32Array(m), out = new Float32Array(m), v = new Int32Array(m), z = new Float32Array(m + 1);
+  const f = new Float64Array(m), out = new Float64Array(m), v = new Int32Array(m), z = new Float64Array(m + 1);
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) f[y] = grid[y * w + x];
     edt1d(f, h, out, v, z);

@@ -48,7 +48,7 @@ export default function OrderView({ order: initial, fresh }: { order: Order; fre
   const times: (string | undefined)[] = [day(order.createdAt)];
   if (order.status > 0) times[order.status] = day(order.updatedAt);
   const steps = trackSteps(order);
-  const designs = masked ? [] : order.items.filter((i) => i.custom);
+  const designs = order.items.filter((i) => i.custom);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
@@ -150,6 +150,9 @@ export default function OrderView({ order: initial, fresh }: { order: Order; fre
       )}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        {fresh && (
+          <Button href={`/tra-cuu-don?ma=${order.code}`} iconRight="arrow-right">Tra cứu & theo dõi đơn</Button>
+        )}
         <Button variant="secondary" iconLeft="repeat" onClick={() => addMany(order.items.map(({ slug, size, color, qty, custom }) => ({ slug, size, color, qty, custom })))}>Mua lại đơn này</Button>
         <Button variant="ghost" iconLeft="message-circle" href={zaloLink()}>Nhắn Zalo về đơn</Button>
       </div>

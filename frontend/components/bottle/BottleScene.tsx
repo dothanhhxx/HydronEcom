@@ -316,6 +316,7 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
   props.current = { custom, editable, selectedId, onSelect, onLayerChange, onLayerDelete, size };
   /** Thay đổi đang kéo dở (vẽ ngay, báo lên trình thiết kế theo nhịp khung hình). */
   const live = useRef<{ id: string; patch: Partial<CustomLayer> } | null>(null);
+  const dragging = useRef(false);
   const drawRef = useRef<() => void>(() => {});
   /** Hàm vẽ lại có định danh cố định (để danh sách chờ ảnh tải không phình theo mỗi lần render). */
   const redraw = useRef(() => drawRef.current()).current;
@@ -347,7 +348,11 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
       a.render();
       return url;
     },
-    front: () => turnTo(0),
+    front: () => {
+      fitCamera(true);
+      if (api.current) api.current.userZoomed = false;
+      turnTo(0);
+    },
     back: () => turnTo(Math.PI),
     left: () => turnTo(-Math.PI / 2),
     right: () => turnTo(Math.PI / 2),
@@ -394,7 +399,7 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
     // Bình chiếm ~70% (trang chủ) / ~80% (trình thiết kế) chiều cao khung; khung nhỏ (điện thoại) chừa chỗ cho
     // dải chọn màu và nhãn "Kéo để xoay" nằm đè lên khung.
     const compact = a.renderer.domElement.clientHeight > 0 && a.renderer.domElement.clientHeight < 420;
-    const fill = showcase ? (compact ? 0.64 : 0.7) : 0.8;
+    const fill = showcase ? (compact ? 0.64 : 0.7) : compact ? 0.68 : 0.72;
     const distH = extent.halfH / fill / tanHalf;
     const distW = extent.halfW / (fill * 0.9) / (tanHalf * Math.max(camera.aspect, 0.01));
     const dist = Math.max(distH, distW) + extent.halfW;
@@ -409,7 +414,7 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
       shift + dist * Math.cos(elev),
       dist * Math.sin(elev) * Math.cos(az)
     );
-    controls.minDistance = showcase ? dist : dist * 0.55;
+    controls.minDistance = showcase ? dist : dist * 0.62;
     controls.maxDistance = showcase ? dist : dist * 1.45;
     a.fitDist = dist;
     controls.update();
@@ -433,6 +438,8 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
     el.appendChild(renderer.domElement);
     renderer.domElement.setAttribute("aria-hidden", "true");
     renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
 
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -656,6 +663,7 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
         drag = { kind: "move", id: layer.id, pointerId: e.pointerId, offU: wrapDx((layer.x ?? 0.5) * W, uv!.u * W, W) / W, offV: (layer.y ?? 0.5) - uv!.v };
       }
       api.current.controls.autoRotate = false;
+      dragging.current = true;
       el.setPointerCapture?.(e.pointerId);
       e.stopPropagation(); // không cho OrbitControls xoay bình khi đang kéo chi tiết
       e.preventDefault();
@@ -716,15 +724,15 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
       }
       if (drag.kind === "pinch") {
         if (touches.size < 2) {
+          dragging.current = false;
           if (live.current) emit(drag.id, {}, true);
-          live.current = null;
           drag = null;
         }
         return;
       }
       if (e.pointerId !== drag.pointerId) return;
+      dragging.current = false;
       if (live.current) emit(drag.id, {}, true);
-      live.current = null;
       drag = null;
       el.releasePointerCapture?.(e.pointerId);
       renderer.domElement.style.cursor = "";
@@ -872,6 +880,9 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
     a.overlay = makeLayer(r * 1.008, true, 2);
 
     // Canh giữa theo khối thật (thân + nắp + quai), không chỉ theo thân → hết lệch tâm ở khung hiển thị.
+    // Luôn đặt group về gốc trước khi đo Box3 để đổi kích thước/kiểu nắp không bị cộng dồn độ lệch cũ.
+    group.position.set(0, 0, 0);
+    group.updateMatrixWorld(true);
     const bbox = new THREE.Box3();
     group.children.forEach((c) => {
       if (c.name !== "floor" && c !== a.overlay?.mesh) bbox.expandByObject(c);
@@ -987,6 +998,7 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
 
   // Vẽ lại khi thiết kế / lựa chọn đổi; tải trước phông chữ của mọi lớp chữ & số để không vẽ nhầm font dự phòng.
   useEffect(() => {
+    if (!dragging.current) live.current = null;
     let alive = true;
     const run = async () => {
       const wants = new Map<string, string>();

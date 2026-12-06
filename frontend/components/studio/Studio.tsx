@@ -183,10 +183,20 @@ export default function Studio({ products: initial }: { products: Product[] }) {
     return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 170;
   }, [hex]);
 
-  // Bình sáng màu mà mực trắng (hoặc ngược lại) thì đổi mực cho đọc được.
+  // Bình sáng màu mà mực trắng (hoặc ngược lại) thì đổi mực cho đọc được (cả chữ, số lẫn sticker vector cùng màu mực cũ).
   useEffect(() => {
-    const next = lightBody && ink === "#FFFFFF" ? "#0B2A36" : !lightBody && ink === "#0B2A36" ? "#FFFFFF" : null;
-    if (next) applyInk(next);
+    const prevInk = lightBody && ink === "#FFFFFF" ? "#FFFFFF" : !lightBody && ink === "#0B2A36" ? "#0B2A36" : null;
+    const nextInk = prevInk === "#FFFFFF" ? "#0B2A36" : prevInk === "#0B2A36" ? "#FFFFFF" : null;
+    if (nextInk && prevInk) {
+      setInk(nextInk);
+      setLayers((prev) =>
+        prev.map((l) =>
+          isPrint(l) || (l.type === "sticker" && (!l.color || l.color.toUpperCase() === prevInk))
+            ? { ...l, color: nextInk }
+            : l
+        )
+      );
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lightBody]);
 
@@ -246,19 +256,27 @@ export default function Studio({ products: initial }: { products: Product[] }) {
   const handleUpdateText = (val: string, f = font) => upsertPrint("text", val.replace(/[\u0000-\u001F<>]/g, "").slice(0, CUSTOM_TEXT_MAX), f);
   const handleUpdateNumber = (val: string, f = numberFont) => upsertPrint("number", cleanNumber(val), f);
 
-  /** Phóng to/thu nhỏ hoặc dời cả cụm Tên + Số cùng lúc, giữ nguyên khoảng cách tương đối. */
+  /** Phóng to/thu nhỏ hoặc dời cả cụm Tên + Số cùng lúc, giữ nguyên khoảng cách và tỉ lệ tương đối. */
   const transformPair = (op: { factor?: number; dx?: number; y?: number }) => {
     setLayers((prev) => {
       const t = prev.find((l) => l.type === "text");
       const n = prev.find((l) => l.type === "number");
+      const pair = [t, n].filter(Boolean) as CustomLayer[];
+      if (!pair.length) return prev;
       const a = pairAnchor(t, n);
+      let safeFactor = op.factor;
+      if (safeFactor !== undefined) {
+        const minF = Math.max(...pair.map((l) => 0.3 / (l.scale ?? 1)));
+        const maxF = Math.min(...pair.map((l) => 3 / (l.scale ?? 1)));
+        safeFactor = clamp(safeFactor, minF, maxF);
+      }
       return prev.map((l) => {
         if (l !== t && l !== n) return l;
         let x = l.x ?? 0.5, y = l.y ?? 0.5, scale = l.scale ?? 1;
-        if (op.factor) {
-          scale = clamp(scale * op.factor, 0.3, 3);
-          x = wrap01(a.x + wrapDx(x, a.x, 1) * op.factor);
-          y = a.y + (y - a.y) * op.factor;
+        if (safeFactor !== undefined) {
+          scale = clamp(scale * safeFactor, 0.3, 3);
+          x = wrap01(a.x + wrapDx(x, a.x, 1) * safeFactor);
+          y = a.y + (y - a.y) * safeFactor;
         }
         if (op.dx !== undefined) x = wrap01(x + op.dx);
         if (op.y !== undefined) y = y + (op.y - a.y);
@@ -324,7 +342,9 @@ export default function Studio({ products: initial }: { products: Product[] }) {
     setLayers(placed);
     setSelectedLayerId(null);
     setPairLayout("jersey");
+    setIsSpinning(false);
     scene.current?.front();
+    setNotice("Đã tạo bố cục AI. Bấm vào chi tiết trên bình để kéo chỉnh hoặc sang tab Lớp để xóa bớt.");
   };
 
   const updateLayer = (id: string, updates: Partial<CustomLayer>) => setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...updates } : l)));
@@ -438,7 +458,7 @@ export default function Studio({ products: initial }: { products: Product[] }) {
           <p>Bấm vào sticker, tên hay số ngay trên bình để kéo thả, xoay và phóng to. Tự tạo AI sticker viền trắng từ ảnh của bạn hoặc để AI phối bố cục.</p>
         </div>
         <div className="hd-studio-header-actions">
-          <Button variant="ghost" size="sm" onClick={() => scene.current?.front()} iconLeft="rotate-ccw">Mặt trước</Button>
+          <Button variant="ghost" size="sm" onClick={() => { setIsSpinning(false); scene.current?.front(); }} iconLeft="rotate-ccw">Mặt trước</Button>
           <Button variant="ghost" size="sm" onClick={download} iconLeft="download">Lưu ảnh 3D</Button>
         </div>
       </div>
@@ -471,10 +491,10 @@ export default function Studio({ products: initial }: { products: Product[] }) {
 
           <div className="hd-studio-controls-bar">
             <div className="hd-studio-angles" role="group" aria-label="Góc nhìn 3D">
-              <button type="button" className="hd-angle-btn" title="Mặt trước" onClick={() => scene.current?.front()}>Trước</button>
-              <button type="button" className="hd-angle-btn" title="Mặt sau" onClick={() => scene.current?.back()}>Sau</button>
-              <button type="button" className="hd-angle-btn" title="Mặt trái" onClick={() => scene.current?.left()}>Trái</button>
-              <button type="button" className="hd-angle-btn" title="Mặt phải" onClick={() => scene.current?.right()}>Phải</button>
+              <button type="button" className="hd-angle-btn" title="Mặt trước (đặt lại góc nhìn)" onClick={() => { setIsSpinning(false); scene.current?.front(); }}>Trước</button>
+              <button type="button" className="hd-angle-btn" title="Mặt sau" onClick={() => { setIsSpinning(false); scene.current?.back(); }}>Sau</button>
+              <button type="button" className="hd-angle-btn" title="Mặt trái" onClick={() => { setIsSpinning(false); scene.current?.left(); }}>Trái</button>
+              <button type="button" className="hd-angle-btn" title="Mặt phải" onClick={() => { setIsSpinning(false); scene.current?.right(); }}>Phải</button>
             </div>
             <div className="hd-studio-zoom-tools">
               <button type="button" className="hd-angle-btn" title="Phóng to" aria-label="Phóng to bình" onClick={() => scene.current?.zoomIn()}><Icon name="plus" size={15} /></button>
@@ -508,14 +528,15 @@ export default function Studio({ products: initial }: { products: Product[] }) {
 
         {/* CÔNG CỤ */}
         <div className="hd-studio-panel">
-          <nav className="hd-studio-tabs" aria-label="Công cụ thiết kế">
+          <nav className="hd-studio-tabs" role="tablist" aria-label="Công cụ thiết kế">
             {tabs.map((t) => (
-              <button key={t.id} type="button" className="hd-studio-tab" aria-selected={activeTab === t.id} onClick={() => setActiveTab(t.id)}>
+              <button key={t.id} type="button" role="tab" className="hd-studio-tab" aria-selected={activeTab === t.id} onClick={() => setActiveTab(t.id)}>
                 {t.label}
               </button>
             ))}
           </nav>
 
+          <div className="hd-studio-scroll">
           {activeTab === "bottle" && (
             <div className="hd-studio-pane animate-fade-in">
               <fieldset>
@@ -567,7 +588,25 @@ export default function Studio({ products: initial }: { products: Product[] }) {
           {activeTab === "text" && (
             <div className="hd-studio-pane animate-fade-in">
               <fieldset>
-                <legend>In Tên & Số áo <span>+{formatVND(CUSTOM_TEXT_FEE)}</span></legend>
+                <legend>
+                  In Tên & Số áo
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>
+                    +{formatVND(CUSTOM_TEXT_FEE)}
+                    {(textLayer || numberLayer) && (
+                      <button
+                        type="button"
+                        className="hd-linklike"
+                        style={{ fontSize: 12.5, color: "var(--danger)" }}
+                        onClick={() => {
+                          setLayers((prev) => prev.filter((l) => !isPrint(l)));
+                          if (selectedLayer && isPrint(selectedLayer)) setSelectedLayerId(null);
+                        }}
+                      >
+                        Xóa chữ/số
+                      </button>
+                    )}
+                  </span>
+                </legend>
                 <div className="hd-name-number">
                   <label className="hd-name-field">
                     <span>Tên</span>
@@ -655,11 +694,11 @@ export default function Studio({ products: initial }: { products: Product[] }) {
                   )}
                   <div className="hd-slider-row">
                     <label><span>🔍 Kích thước cụm</span><span className="hd-slider-val">{pairScale.toFixed(2)}×</span></label>
-                    <input type="range" min={0.5} max={2.6} step={0.05} value={pairScale} onChange={(e) => transformPair({ factor: parseFloat(e.target.value) / pairScale })} aria-label="Kích thước cụm tên và số" />
+                    <input type="range" min={0.3} max={2.6} step={0.05} value={clamp(pairScale, 0.3, 2.6)} onChange={(e) => transformPair({ factor: parseFloat(e.target.value) / pairScale })} aria-label="Kích thước cụm tên và số" />
                   </div>
                   <div className="hd-slider-row">
                     <label><span>↔️ Vị trí quanh thân</span><span className="hd-slider-val">{Math.round((anchor.x - 0.5) * 360)}°</span></label>
-                    <input type="range" min={0} max={1} step={0.005} value={anchor.x} onChange={(e) => transformPair({ dx: parseFloat(e.target.value) - anchor.x })} aria-label="Vị trí cụm quanh thân bình" />
+                    <input type="range" min={0} max={1} step={0.005} value={anchor.x} onChange={(e) => transformPair({ dx: parseFloat(e.target.value) - anchor.x })} onPointerUp={() => scene.current?.face(anchor.x)} aria-label="Vị trí cụm quanh thân bình" />
                   </div>
                   <div className="hd-slider-row">
                     <label><span>↕️ Độ cao</span><span className="hd-slider-val">{Math.round(anchor.y * 100)}%</span></label>
@@ -703,19 +742,21 @@ export default function Studio({ products: initial }: { products: Product[] }) {
 
           {activeTab === "upload" && (
             <div className="hd-studio-pane animate-fade-in">
-              <div
-                className="hd-upload-dropzone"
-                role="button"
-                tabIndex={0}
-                onClick={() => fileInputRef.current?.click()}
-                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileInputRef.current?.click()}
-              >
-                <input ref={fileInputRef} type="file" accept="image/png, image/jpeg, image/webp" style={{ display: "none" }} onChange={handleFileUpload} />
-                <span className="hd-upload-icon"><Icon name="upload" size={26} /></span>
-                <strong>Tải ảnh của bạn lên</strong>
-                <p>Ảnh thú cưng, logo, nhân vật yêu thích, chữ viết tay. Ảnh nền trơn tách nền đẹp nhất.</p>
-                <span className="hd-btn hd-btn-sm hd-btn-surface">Chọn file từ máy</span>
-              </div>
+              <input ref={fileInputRef} type="file" accept="image/png, image/jpeg, image/webp" style={{ display: "none" }} onChange={handleFileUpload} />
+              {!uploadedRawImg && (
+                <div
+                  className="hd-upload-dropzone"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && fileInputRef.current?.click()}
+                >
+                  <span className="hd-upload-icon"><Icon name="upload" size={26} /></span>
+                  <strong>Tải ảnh của bạn lên</strong>
+                  <p>Ảnh thú cưng, logo, nhân vật yêu thích, chữ viết tay. Ảnh nền trơn tách nền đẹp nhất.</p>
+                  <span className="hd-btn hd-btn-sm hd-btn-surface">Chọn file từ máy</span>
+                </div>
+              )}
 
               {uploadError && (
                 <div role="alert" style={{ display: "flex", gap: 8, fontSize: 13.5, lineHeight: 1.5, color: "var(--danger)" }}>
@@ -727,20 +768,41 @@ export default function Studio({ products: initial }: { products: Product[] }) {
               {uploadedRawImg && (
                 <div className="hd-ai-sticker-box">
                   <div className="hd-ai-sticker-header">
-                    <h4>✨ AI Sticker viền trắng từ ảnh của bạn</h4>
-                    <label className="hd-switch-label">
-                      <input
-                        type="checkbox"
-                        checked={removeBg}
-                        onChange={(e) => {
-                          const next = e.target.checked;
-                          setRemoveBg(next);
-                          generateSticker(uploadedRawImg, aiStyle, next);
+                    <h4>✨ AI Sticker viền trắng</h4>
+                    <div className="hd-ai-sticker-head-actions">
+                      <button type="button" className="hd-linklike" style={{ fontSize: 12.5 }} onClick={() => fileInputRef.current?.click()}>
+                        Đổi ảnh khác
+                      </button>
+                      <button
+                        type="button"
+                        className="hd-btn-icon"
+                        title="Đóng xem trước ảnh"
+                        aria-label="Đóng xem trước ảnh"
+                        onClick={() => {
+                          stickerJob.current++;
+                          setUploadedRawImg(null);
+                          setAiStickerImg(null);
+                          setUploadError(undefined);
+                          setBgNote(undefined);
+                          setIsProcessingSticker(false);
                         }}
-                      />
-                      <span>Tách nền thông minh</span>
-                    </label>
+                      >
+                        <Icon name="x" size={14} />
+                      </button>
+                    </div>
                   </div>
+                  <label className="hd-switch-label">
+                    <input
+                      type="checkbox"
+                      checked={removeBg}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setRemoveBg(next);
+                        generateSticker(uploadedRawImg, aiStyle, next);
+                      }}
+                    />
+                    <span>Tách nền thông minh</span>
+                  </label>
 
                   <div className="hd-style-chips">
                     {STICKER_STYLES.map((st) => (
@@ -834,7 +896,22 @@ export default function Studio({ products: initial }: { products: Product[] }) {
           {activeTab === "layers" && (
             <div className="hd-studio-pane animate-fade-in">
               <div className="hd-layers-header">
-                <h4>Các chi tiết trên bình ({layers.length}/{CUSTOM_LAYERS_MAX})</h4>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <h4>Các chi tiết trên bình ({layers.length}/{CUSTOM_LAYERS_MAX})</h4>
+                  {layers.length > 0 && (
+                    <button
+                      type="button"
+                      className="hd-linklike"
+                      style={{ fontSize: 12.5, color: "var(--danger)" }}
+                      onClick={() => {
+                        setLayers([]);
+                        setSelectedLayerId(null);
+                      }}
+                    >
+                      Xóa tất cả
+                    </button>
+                  )}
+                </div>
                 <span style={{ fontSize: 13, color: "var(--text-muted)" }}>Bấm một lớp để xoay bình tới chi tiết đó. Lớp ở cuối danh sách nằm trên cùng.</span>
               </div>
 
@@ -869,7 +946,12 @@ export default function Studio({ products: initial }: { products: Product[] }) {
 
               {selectedLayer && (
                 <div className="hd-layer-inspector">
-                  <h5>Điều chỉnh: {layerName(selectedLayer)}</h5>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <h5>Điều chỉnh: {layerName(selectedLayer)}</h5>
+                    <button type="button" className="hd-btn-icon" title="Đóng bảng chỉnh" aria-label="Bỏ chọn lớp" onClick={() => setSelectedLayerId(null)}>
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
                   <div className="hd-slider-row">
                     <label><span>↔️ Vị trí quanh thân bình</span><span className="hd-slider-val">{Math.round(((selectedLayer.x ?? 0.5) - 0.5) * 360)}°</span></label>
                     <input type="range" min={0} max={1} step={0.005} value={selectedLayer.x ?? 0.5} onChange={(e) => updateSelectedLayer({ x: parseFloat(e.target.value) })} onPointerUp={() => scene.current?.face(selectedLayer.x ?? 0.5)} />
@@ -886,10 +968,31 @@ export default function Studio({ products: initial }: { products: Product[] }) {
                     <label><span>🔄 Xoay góc</span><span className="hd-slider-val">{selectedLayer.rotation ?? 0}°</span></label>
                     <input type="range" min={-180} max={180} step={1} value={selectedLayer.rotation ?? 0} onChange={(e) => updateSelectedLayer({ rotation: parseInt(e.target.value, 10) })} />
                   </div>
+                  {selectedLayer.type !== "image" && (
+                    <div className="hd-slider-row">
+                      <label><span>🎨 Màu mực lớp này</span></label>
+                      <div className="hd-colors-pick" role="radiogroup" aria-label="Màu mực lớp đang chọn">
+                        {INKS.map((i) => (
+                          <button
+                            key={i.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={(selectedLayer.color ?? ink) === i.id}
+                            aria-label={i.label}
+                            title={i.label}
+                            className="hd-color-btn"
+                            style={{ background: i.id, width: 30, height: 30 }}
+                            onClick={() => updateSelectedLayer({ color: i.id })}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           )}
+          </div>
 
           <div className="hd-studio-bottom-checkout">
             <div className="hd-studio-total">
@@ -903,12 +1006,12 @@ export default function Studio({ products: initial }: { products: Product[] }) {
               </div>
               <strong className="hd-studio-total-price" aria-live="polite">{formatVND(unit * qty)}</strong>
             </div>
-            <div className="hd-buy-row">
+            <div className="hd-studio-buy-row">
               <QuantityStepper value={Math.min(qty, Math.max(max, 1))} max={Math.max(max, 1)} onChange={setQty} />
               <Button type="button" size="lg" variant="secondary" disabled={max < 1} iconLeft="shopping-bag" onClick={() => addToCart(false)}>
                 {max < 1 ? "Tạm hết màu này" : "Thêm vào giỏ"}
               </Button>
-              <Button type="button" size="lg" variant="primary" disabled={max < 1} onClick={() => addToCart(true)}>Đặt bình này</Button>
+              <Button type="button" size="lg" variant="primary" fullWidth disabled={max < 1} onClick={() => addToCart(true)} style={{ gridColumn: "1 / -1" }}>Đặt bình này</Button>
             </div>
             <p className="hd-studio-guarantee">
               <Icon name="shield-check" size={15} />

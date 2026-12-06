@@ -4,7 +4,6 @@ import { OrderService, toPublicOrder } from "./order.service.js";
 import type { OrderInput, OrderStatus } from "../../shared/types/order.types.js";
 import { isPhone, normalizePhone } from "../../shared/checkout.js";
 import { normalizeCustom } from "../../shared/catalog.js";
-import { currentCustomer } from "../customers/customers.routes.js";
 
 const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -44,13 +43,9 @@ function sanitizeOrderInput(b: Record<string, any>): OrderInput {
 }
 
 export const ordersRoutes: FastifyPluginAsync = async (fastify) => {
-  // Khách đã đăng nhập: đặt hàng mới. Đơn gắn với tài khoản để lưu thiết kế và theo dõi trạng thái.
+  // Public: đặt hàng mới không cần đăng nhập.
   // Giới hạn 12MB vì thiết kế có thể kèm vài ảnh/AI sticker (data URL), backend lưu thành file rồi chỉ giữ link.
   fastify.post("/api/orders", { bodyLimit: 12 * 1024 * 1024 }, async (request, reply) => {
-    const customer = await currentCustomer(request);
-    if (!customer) {
-      return reply.status(401).send({ error: "Bạn cần đăng nhập để đặt hàng.", needLogin: true });
-    }
     const body = (request.body as Record<string, any>) || {};
     // Bẫy bot. Không dùng tên "website": trình duyệt tự điền ô đó và chặn nhầm khách thật.
     if (body.hd_trap_k9) {
@@ -59,7 +54,7 @@ export const ordersRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     const input = sanitizeOrderInput(body);
-    const result = await OrderService.createOrder(input, customer.id);
+    const result = await OrderService.createOrder(input);
 
     if (!result.ok) {
       return reply.status(422).send({ errors: result.errors });
@@ -68,22 +63,22 @@ export const ordersRoutes: FastifyPluginAsync = async (fastify) => {
     return { order: toPublicOrder(result.order) };
   });
 
-  // Public: Tra cứu đơn hàng (hỗ trợ cả /api/orders và /api/orders/lookup, hỗ trợ tham số ma/sdt hoặc code/phone)
+  // Public: Tra cứu đơn hàng bằng mã đơn (có thể kèm SĐT để mở khoá địa chỉ chi tiết)
   const lookupHandler = async (request: any, reply: any) => {
     const query = (request.query as Record<string, string>) || {};
     const code = str(query.ma || query.code, 20).toUpperCase();
     const phone = normalizePhone(str(query.sdt || query.phone, 20));
 
-    if (!code || !phone) {
-      return reply.status(400).send({ error: "Thiếu mã đơn hoặc số điện thoại." });
+    if (!code) {
+      return reply.status(400).send({ error: "Thiếu mã đơn hàng." });
     }
 
-    const order = await OrderService.lookupOrder(code, phone);
+    const order = await OrderService.lookupOrder(code, phone || undefined);
     if (!order) {
       return reply.status(404).send({ error: "Không tìm thấy đơn hàng." });
     }
 
-    return { order: toPublicOrder(order) };
+    return { order };
   };
 
   fastify.get("/api/orders", lookupHandler);

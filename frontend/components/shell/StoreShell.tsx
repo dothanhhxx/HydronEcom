@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, Toast } from "@/components/ds";
-import { AccountProvider } from "@/lib/account";
 import { CartProvider, useCart } from "@/lib/cart";
 import ChatWidget from "./ChatWidget";
 import Footer from "./Footer";
@@ -14,7 +13,7 @@ const TABS = [
   { href: "/san-pham", label: "Sản phẩm", icon: "list" },
   { href: "/thiet-ke-3d", label: "Thiết kế", icon: "pencil", feature: true },
   { href: "/gio-hang", label: "Giỏ hàng", icon: "shopping-bag" },
-  { href: "/tai-khoan", label: "Tài khoản", icon: "circle-user" },
+  { href: "/tra-cuu-don", label: "Tra cứu đơn", icon: "receipt" },
 ];
 
 function MobileTabBar() {
@@ -48,7 +47,6 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
   if (pathname.startsWith("/quan-tri")) return <>{children}</>;
 
   return (
-    <AccountProvider>
     <CartProvider>
       <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
         <Header />
@@ -59,6 +57,5 @@ export default function StoreShell({ children }: { children: React.ReactNode }) 
       <MobileTabBar />
       <ShellToast />
     </CartProvider>
-    </AccountProvider>
   );
 }

@@ -57,10 +57,10 @@ function maskOrder(order: Order): Order {
 }
 
 export class OrderService {
-  /** Tạo đơn hàng mới từ Storefront */
+  /** Tạo đơn hàng mới từ Storefront (không yêu cầu đăng nhập) */
   static async createOrder(
     input: OrderInput,
-    customerId: string
+    customerId?: string
   ): Promise<{ ok: true; order: Order } | { ok: false; errors: Record<string, string> }> {
     const liveProducts = await ProductService.getAllProducts(true);
     const errors = validateOrder(input, liveProducts);
@@ -97,7 +97,7 @@ export class OrderService {
       items,
       totals,
       status: 0, // Mới đặt: chờ duyệt thiết kế / xác nhận
-      customerId,
+      ...(customerId ? { customerId } : {}),
     };
 
     await OrderRepository.create(order);
@@ -106,20 +106,33 @@ export class OrderService {
     return { ok: true, order };
   }
 
-  /** Khách tra cứu đơn hàng bằng Mã + Số điện thoại */
-  static async lookupOrder(code: string, phone: string): Promise<Order | null> {
+  /** Khách tra cứu đơn hàng bằng Mã đơn (có thể kèm SĐT để xem đầy đủ địa chỉ & chuyển khoản). */
+  static async lookupOrder(code: string, phone?: string): Promise<Order | null> {
     const cleanCode = code.trim().toUpperCase();
-    const cleanPhone = normalizePhone(phone.trim());
+    const cleanPhone = phone ? normalizePhone(phone.trim()) : "";
 
     const all = await OrderRepository.findAll();
-    return (
-      all.find(
-        (o) =>
-          o.code === cleanCode &&
-          (normalizePhone(o.buyer.phone) === cleanPhone ||
-            (o.recipient && normalizePhone(o.recipient.phone) === cleanPhone))
-      ) || null
-    );
+    const found = all.find((o) => o.code === cleanCode);
+    if (!found) return null;
+
+    if (cleanPhone) {
+      const matched =
+        normalizePhone(found.buyer.phone) === cleanPhone ||
+        (found.recipient && normalizePhone(found.recipient.phone) === cleanPhone);
+      return matched ? toPublicOrder(found) : null;
+    }
+
+    // Tra bằng riêng mã đơn: giữ nguyên mã đơn & chi tiết sản phẩm/thiết kế, chỉ ẩn địa chỉ và che SĐT.
+    const pub = toPublicOrder(found);
+    return {
+      ...pub,
+      buyer: { name: maskName(pub.buyer.name), phone: maskPhone(pub.buyer.phone) },
+      recipient: pub.recipient ? { name: maskName(pub.recipient.name), phone: maskPhone(pub.recipient.phone) } : undefined,
+      address: "",
+      note: undefined,
+      gift: pub.gift ? { wrap: pub.gift.wrap, hidePrice: pub.gift.hidePrice } : undefined,
+      masked: true,
+    };
   }
 
   /**
