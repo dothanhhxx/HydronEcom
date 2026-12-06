@@ -71,12 +71,19 @@ async function bootstrap() {
 
   // 5. Health Check
   // Có chạm vào database để ping định kỳ (UptimeRobot) giữ cả Render lẫn Supabase không ngủ.
-  server.get("/api/health", async (_request, reply) => {
+  // Render dùng route này làm health check: luôn trả 200 khi server còn sống, để database tạm lỗi
+  // (vd. Appwrite tự "pause" project lâu không dùng) không làm Render huỷ deploy / khởi động lại liên tục.
+  // Tình trạng database nằm ở trường `db`; cần kiểm tra nghiêm ngặt thì gọi /api/health?strict=1 (trả 503 khi lỗi).
+  server.get("/api/health", async (request, reply) => {
+    const base = { service: "hydron-api", uptime: process.uptime(), timestamp: new Date().toISOString() };
     try {
       const storage = await JsonStore.ping();
-      return { ok: true, service: "hydron-api", storage, uptime: process.uptime(), timestamp: new Date().toISOString() };
+      return { ok: true, ...base, storage, db: "ok" };
     } catch (err: any) {
-      return reply.status(503).send({ ok: false, service: "hydron-api", error: err.message });
+      request.log.error({ err: err.message }, "health: không kết nối được database");
+      const body = { ok: true, ...base, db: "error", error: err.message };
+      if ((request.query as Record<string, string>)?.strict) return reply.status(503).send({ ...body, ok: false });
+      return body;
     }
   });
 
