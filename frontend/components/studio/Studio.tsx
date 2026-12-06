@@ -168,7 +168,15 @@ export default function Studio({ products: initial }: { products: Product[] }) {
   const text = textLayer?.content ?? "";
   const number = numberLayer?.content ?? "";
 
-  // Đổi mẫu bình: giữ dung tích / màu nếu có
+  // Đổi mẫu bình đồng bộ: cập nhật luôn dung tích & màu hợp lệ trong cùng một nhịp render (không nháy/trễ màu).
+  const selectModel = (nextSlug: string) => {
+    const next = models.find((m) => m.slug === nextSlug);
+    setSlug(nextSlug);
+    if (!next) return;
+    if (!next.sizes.includes(size)) setSize(defaultSize(next));
+    if (!next.colors.some((c) => c.id === color)) setColor(defaultColor(next));
+  };
+
   useEffect(() => {
     if (!p) return;
     if (!p.sizes.includes(size)) setSize(defaultSize(p));
@@ -176,8 +184,10 @@ export default function Studio({ products: initial }: { products: Product[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  const hex = p ? colorOf(p, color)?.hex ?? "#0688AE" : "#0688AE";
-  const lid = p ? colorOf(p, color)?.lid : undefined;
+  const activeColor = p ? (p.colors.some((c) => c.id === color) ? color : defaultColor(p)) : color;
+  const activeColorObj = p ? colorOf(p, activeColor) : undefined;
+  const hex = activeColorObj?.hex ?? "#0688AE";
+  const lid = activeColorObj?.lid;
   const lightBody = useMemo(() => {
     const n = parseInt(hex.slice(1), 16);
     return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 170;
@@ -543,7 +553,7 @@ export default function Studio({ products: initial }: { products: Product[] }) {
                 <legend>1. Kiểu dáng nắp <span>{p.kind}</span></legend>
                 <div className="hd-models" role="radiogroup" aria-label="Mẫu bình">
                   {models.map((m) => (
-                    <button key={m.slug} type="button" role="radio" aria-checked={m.slug === p.slug} className="hd-model" onClick={() => setSlug(m.slug)}>
+                    <button key={m.slug} type="button" role="radio" aria-checked={m.slug === p.slug} className="hd-model" onClick={() => selectModel(m.slug)}>
                       <span style={{ width: 44, height: 56, display: "block" }}>
                         <BottleRender
                           shape={m.shape}

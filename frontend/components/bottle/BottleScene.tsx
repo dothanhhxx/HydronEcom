@@ -897,13 +897,24 @@ const BottleScene = forwardRef<BottleSceneHandle, Props>(function BottleScene(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape, size]);
 
-  // Đổi màu: chuyển mượt
+  // Đổi màu / đổi kiểu dáng nắp: đổi kiểu nắp hoặc đổi màu nắp riêng thì áp màu ngay lập tức (không trễ/lerp từ màu mẫu cũ).
+  const prevShape = useRef(shape);
+  const prevLid = useRef(lid);
   useEffect(() => {
     const a = api.current;
     if (!a) return;
-    a.targetColor = new THREE.Color(hex);
+    const body = new THREE.Color(hex);
     const light = luminance(hex) > 0.55;
-    a.targetCap = new THREE.Color(lid ?? (shape === "sport" && light ? "#F6F4EF" : mix(hex, "#000000", light ? 0.08 : 0.18)));
+    const cap = new THREE.Color(lid ?? (shape === "sport" && light ? "#F6F4EF" : mix(hex, "#000000", light ? 0.08 : 0.18)));
+    a.targetColor = body;
+    a.targetCap = cap;
+    if (prevShape.current !== shape || prevLid.current !== lid) {
+      prevShape.current = shape;
+      prevLid.current = lid;
+      a.bodyMat.color.copy(body);
+      a.capMat.color.copy(cap);
+      a.render();
+    }
   }, [hex, lid, shape]);
 
   /** Vẽ toàn bộ thiết kế lên lớp in và khung chọn lên lớp phủ. */
